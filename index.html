@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a6e">
+<title>Shift Alarm</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: punch-clock board. Live clock + next-up on top, today's shift strip, then the roster list; tools at the bottom. */
+:root{
+  --bg:#eceff2; --surface:#ffffff; --ink:#15212c; --muted:#5a6775; --line:#d3dae1;
+  --work:#1f3a6e; --work-soft:#dce4f3; --break:#2e8b4e; --break-soft:#d6eedd;
+  --meet:#7b3fc6; --meet-soft:#ece1f9; --alert:#d9412f; --alert-soft:#fbe1dd;
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e141a; --surface:#16202a; --ink:#e5ebf0; --muted:#8e9ba8; --line:#283541;
+  --work:#7f9ede; --work-soft:#1b2944; --break:#4cc477; --break-soft:#163a25;
+  --meet:#b58cf2; --meet-soft:#2c2148; --alert:#ff6b5b; --alert-soft:#41201c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e141a; --surface:#16202a; --ink:#e5ebf0; --muted:#8e9ba8; --line:#283541;
+  --work:#7f9ede; --work-soft:#1b2944; --break:#4cc477; --break-soft:#163a25;
+  --meet:#b58cf2; --meet-soft:#2c2148; --alert:#ff6b5b; --alert-soft:#41201c; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:18px}
+h1,h2{font-family:var(--f-display);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
+h2{font-size:1.35rem;text-transform:uppercase;letter-spacing:.06em}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.spread{justify-content:space-between}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,input:focus-visible,label.btn:focus-within{outline:2px solid var(--work);outline-offset:2px}
+button.primary{background:var(--work);border-color:var(--work);color:var(--surface)}
+button.danger{color:var(--alert)}
+input[type=text],input[type=date],input[type=number]{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-width:0}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.langsel select{font:inherit;font-weight:600;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.top h1{font-size:2rem;text-transform:uppercase;letter-spacing:.04em}
+.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+@media (max-width:720px){.hero{grid-template-columns:1fr}}
+.clock{font-family:var(--f-mono);font-weight:700;font-size:clamp(3rem,10vw,5.2rem);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.clock .sec{font-size:.5em;color:var(--muted)}
+.date{font-family:var(--f-display);font-size:1.5rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.arm{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.toggle{display:inline-flex;align-items:center;gap:10px;padding:6px 14px 6px 6px;border-radius:999px}
+.toggle .knob{position:relative;width:44px;height:24px;border-radius:999px;background:var(--line);transition:background .15s}
+.toggle .knob::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.toggle[aria-checked="true"] .knob{background:var(--work)}
+.toggle[aria-checked="true"] .knob::after{transform:translateX(20px)}
+button.small{font-size:.75rem;padding:4px 8px;border-radius:6px}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:.85rem;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--alert-soft);color:var(--alert)}
+.status.on{background:var(--work-soft);color:var(--work)}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.next-type{font-family:var(--f-display);font-size:2.1rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.1}
+.next-when{font-size:1.05rem;margin-top:4px}
+.count{font-family:var(--f-mono);font-weight:700;font-size:2rem;margin-top:8px;font-variant-numeric:tabular-nums}
+.label{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.after{margin-top:12px;display:grid;gap:4px;font-size:.92rem}
+.after div{display:flex;gap:10px}
+.after .mono{min-width:3.4em}
+.chip{display:inline-block;font-size:.78rem;font-weight:600;padding:2px 8px;border-radius:6px}
+.c-work{background:var(--work-soft);color:var(--work)}
+.c-break{background:var(--break-soft);color:var(--break)}
+.c-meet{background:var(--meet-soft);color:var(--meet)}
+.c-free{background:var(--bg);color:var(--muted)}
+.strip{position:relative;height:46px;border-radius:8px;background:var(--bg);margin-top:14px;overflow:hidden}
+.seg{position:absolute;top:0;bottom:0;border-right:2px solid var(--surface)}
+.seg.work{background:var(--work)} .seg.break{background:var(--break)} .seg.meet{background:var(--meet)}
+.nowline{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--alert);border-radius:2px}
+.done{position:absolute;top:0;bottom:0;left:0;background:var(--surface);opacity:.55}
+.ticks{position:relative;height:20px;font-size:.78rem;margin-top:4px}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ticks span:first-child{transform:none} .ticks span:last-child{transform:translateX(-100%)}
+.events{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ev{display:flex;gap:8px;align-items:center;font-size:.9rem;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.ev.past{opacity:.45}
+.days{display:grid;gap:0;margin-top:10px}
+.day{display:grid;grid-template-columns:8.5rem 1fr auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.axisrow{display:grid;grid-template-columns:8.5rem 1fr auto;gap:12px}
+.axis{position:relative;height:18px;font-size:.72rem}
+.axis span{position:absolute;transform:translateX(-50%)}
+.axis span:first-child{transform:none}.axis span:last-child{transform:translateX(-100%)}
+.axisrow .pad{visibility:hidden}
+.track{position:relative;height:38px;border-radius:6px;background-color:var(--bg);
+  background-image:repeating-linear-gradient(to right,var(--line) 0 1px,transparent 1px calc(100%/15));min-width:0}
+.wblk{position:absolute;top:3px;bottom:3px;border-radius:5px;background:var(--work-soft);border:1.5px solid var(--work);display:flex;align-items:center;justify-content:space-between;padding:0 6px;font-size:.72rem;color:var(--work);font-weight:600;overflow:hidden}
+.mblk,.pblk{position:absolute;top:6px;bottom:6px;border-radius:4px}
+.mblk{background:var(--meet)}
+.pblk{background:var(--break);cursor:grab;touch-action:none;box-shadow:0 0 0 1.5px var(--surface)}
+.pblk:hover{filter:brightness(1.1)}
+.pblk.drag{cursor:grabbing;z-index:3;box-shadow:0 0 0 2px var(--ink)}
+.pblk:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.tip{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:4px;background:var(--ink);color:var(--surface);font-family:var(--f-mono);font-size:.72rem;padding:2px 6px;border-radius:4px;white-space:nowrap;pointer-events:none;z-index:4}
+.freelbl{position:absolute;inset:0;display:grid;place-items:center}
+.weeknav{gap:8px}.weeknav .mono{font-weight:700;min-width:9.5em;text-align:center}
+.day.empty .track{opacity:.6}
+.dsub{font-size:.8rem;color:var(--muted)}
+.day.today .dname{color:var(--work)}
+.dname{font-family:var(--f-display);font-weight:700;font-size:1.15rem;text-transform:uppercase;letter-spacing:.03em}
+.breaks{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.day .edit{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.day .edit input{flex:1 1 320px}
+@media (max-width:620px){.day{grid-template-columns:1fr auto}.day .track{grid-column:1/-1;order:3}.axisrow{grid-template-columns:1fr}.axisrow .pad{display:none}.axis .odd{display:none}}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:22px;text-align:center;transition:border-color .15s,background .15s}
+.drop.over{border-color:var(--work);background:var(--work-soft)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:720px){.tools{grid-template-columns:1fr}}
+.opts{display:grid;gap:8px;margin-top:10px}
+.alarmgrid{display:grid;gap:2px;margin-top:10px}
+.arow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.arow:first-child{border-top:0}
+.arow .sw{display:flex;align-items:center;gap:10px;cursor:pointer}
+.arow .sw input{position:absolute;opacity:0;width:1px;height:1px}
+.arow .knob{position:relative;width:38px;height:22px;border-radius:999px;background:var(--line);transition:background .15s;flex:none}
+.arow .knob::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.arow .sw input:checked+.knob{background:var(--work)}
+.arow .sw input:checked+.knob::after{transform:translateX(16px)}
+.arow .sw input:focus-visible+.knob{outline:2px solid var(--work);outline-offset:2px}
+.pre{display:flex;gap:4px}
+.pre label{position:relative}
+.pre input{position:absolute;opacity:0;width:1px;height:1px}
+.pre span{display:inline-block;font-family:var(--f-mono);font-size:.62rem;font-weight:700;padding:2px 5px;border:1px solid var(--line);border-radius:4px;color:var(--muted);cursor:pointer;min-width:2.8em;text-align:center}
+.pre input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.pre input:focus-visible+span{outline:2px solid var(--work);outline-offset:2px}
+.arow.off .pre{opacity:.35;pointer-events:none}
+.opts label{display:flex;gap:8px;align-items:center}
+.msg{font-size:.9rem;margin-top:10px}
+.msg.err{color:var(--alert)}
+.preview{margin-top:12px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.preview table{border-collapse:collapse;width:100%;font-size:.85rem}
+.preview td{padding:6px 10px;border-top:1px solid var(--line);vertical-align:top}
+.preview tr:first-child td{border-top:0}
+.banner{font-size:.9rem;padding:10px 14px;border-radius:8px;background:var(--break-soft);color:var(--ink)}
+/* alarm overlay */
+.overlay{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;background:color-mix(in srgb,var(--a,var(--alert)) 35%,var(--bg));animation:flash 1s steps(1) infinite}
+@keyframes flash{50%{background:var(--a,var(--alert))}}
+.alarm .count{font-family:var(--f-mono);font-weight:700;font-size:clamp(2.4rem,9vw,3.6rem);line-height:1;margin:4px 0 6px;font-variant-numeric:tabular-nums}
+.alarm button{font-size:1.15rem;padding:12px 28px}
+.alarm{max-width:560px;width:100%;text-align:center;background:var(--surface);border:4px solid var(--a,var(--alert));border-radius:16px;padding:28px 22px;animation:pulse 1s ease-in-out infinite}
+.alarm .big{font-family:var(--f-display);font-weight:700;font-size:clamp(2.2rem,8vw,3.4rem);text-transform:uppercase;line-height:1.05;color:var(--a,var(--alert))}
+.alarm .at{font-family:var(--f-mono);font-size:1.4rem;margin:10px 0 18px}
+@keyframes pulse{50%{box-shadow:0 0 0 14px color-mix(in srgb,var(--a,var(--alert)) 25%,transparent)}}
+@media (prefers-reduced-motion:reduce){.alarm,.overlay{animation:none}.overlay{background:var(--a,var(--alert))}}
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <h1>Shift Alarm</h1>
+    <div class="row" style="gap:8px"><label class="langsel"><span class="sr" data-i18n="theme">Darstellung</span><select id="theme"><option value="auto" data-i18n="themeAuto">Auto</option><option value="light" data-i18n="themeLight">☀ Hell</option><option value="dark" data-i18n="themeDark">☾ Dunkel</option></select></label>
+    <label class="langsel"><span class="sr" data-i18n="language">Sprache</span><select id="lang"><option value="de">Deutsch</option><option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option></select></label></div>
+    </div>
+  <div class="muted" id="rangeInfo" style="margin-top:-10px;font-size:.88rem"></div>
+
+  <section class="hero">
+    <div class="card">
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="date" id="date"></div>
+      <div class="arm">
+        <button class="toggle" id="armBtn" role="switch" aria-checked="false"><span class="knob"></span><span id="armStatus">Sound off</span></button>
+        <button class="small" id="testBtn" data-i18n="test">Alarm testen</button>
+        <button id="wakeBtn">Bildschirm anlassen</button>
+      </div>
+      <p class="muted" style="font-size:.85rem;margin:10px 0 0" data-i18n="hint">Keep this tab open. Browsers only allow sound after a click, so switch sound on each time you open the page.</p>
+    </div>
+    <div class="card" id="nextCard">
+      <div class="label" data-i18n="nextUp">Als Nächstes</div>
+      <div id="nextBody"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row spread"><h2 id="todayTitle" data-i18n="today">Heute</h2><span class="muted mono" id="todaySum"></span></div>
+    <div id="todayBody"></div>
+  </section>
+
+  <section class="card">
+    <div class="row spread"><h2 data-i18n="roster">Dienstplan</h2>
+      <div class="row weeknav"><button class="small" id="wkPrev" data-i18n-aria="prevWeek" aria-label="Vorherige Woche">‹</button><span class="mono" id="wkLabel"></span><button class="small" id="wkNext" data-i18n="nextWeekBtn">Nächste Woche ›</button><button class="small" id="wkNow" hidden data-i18n="thisWeek">Diese Woche</button></div></div>
+    <div class="axisrow"><div class="pad">.</div><div class="axis mono muted" id="axis"></div><button class="pad small" data-i18n="edit">Bearbeiten</button></div>
+    <div class="days" id="days"></div>
+    <p class="muted roster-hint" style="font-size:.82rem;margin:8px 0 0" data-i18n="dragHint">Drag a Pause block to move it. Arrow keys work too (5 min per press). THD fills the time around it.</p>
+    <div class="row" style="margin-top:14px">
+      <input type="date" id="addDate" aria-label="Datum" data-i18n-aria="date">
+      <input type="text" id="addText" placeholder="THD 08:00-12:00, Pause 12:00-12:30, THD 12:30-17:00  oder  frei" style="flex:1 1 300px" aria-label="Schicht" data-i18n-aria="shift">
+      <button id="addBtn" data-i18n="addDay">Tag hinzufügen</button>
+    </div>
+    <div class="msg" id="addMsg"></div>
+  </section>
+
+  <section class="tools">
+    <div class="card">
+      <h2 data-i18n="importH">ATOSS-PDF importieren</h2>
+      <label class="drop" id="drop" style="display:block;position:relative;margin-top:12px;cursor:pointer">
+        <input type="file" id="file" accept="application/pdf,.pdf">
+        <strong data-i18n="dropStrong">Personaleinsatzplan-PDF hier ablegen</strong><br>
+        <span class="muted" data-i18n="dropSub">oder antippen, um es auszuwählen.</span>
+      </label>
+      <div class="row" style="margin-top:12px"><span class="muted" style="font-size:.85rem" id="seedInfo"></span><button class="small" id="seedBtn" data-i18n="seedBtn">Eingebauten Plan neu laden</button></div>
+      <div class="msg" id="impMsg"></div>
+      <div id="impPreview"></div>
+    </div>
+    <div class="card">
+      <h2 data-i18n="alarms">Alarme</h2>
+      <p class="muted" style="font-size:.85rem;margin:10px 0 0" data-i18n="alarmHint">Switch on to ring on time. Add warnings before with 5, 10 or 15 min.</p>
+      <div class="alarmgrid" id="alarmOpts"></div>
+      <div class="label" style="margin-top:14px" data-i18n="volume">Lautstärke</div>
+      <input type="range" id="vol" min="0" max="1" step="0.05" aria-label="Lautstärke" data-i18n-aria="volume" style="width:100%">
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="alarm" id="alarmBox">
+    <div class="big" id="alarmBig"></div>
+    <div class="count" id="alarmCount"></div>
+    <div class="at" id="alarmAt"></div>
+    <button class="primary" id="dismissBtn" data-i18n="gotIt">OK</button>
+  </div>
+</div>
+
+<script>
+const I18N={"de": {"soundOn": "Ton an", "soundOff": "Ton aus · nur Bildschirm-Alarm", "test": "Alarm testen", "wake": "Bildschirm anlassen", "wakeOn": "Bildschirm bleibt an ✓", "wakeNA": "Hier nicht verfügbar", "hint": "Lass diesen Tab offen. Browser erlauben Ton erst nach einem Klick, schalte den Ton also bei jedem Öffnen ein.", "nextUp": "Als Nächstes", "today": "Heute", "roster": "Dienstplan", "prevWeek": "Vorherige Woche", "nextWeekBtn": "Nächste Woche ›", "thisWeek": "Diese Woche", "nextWeek": "Nächste Woche", "edit": "Bearbeiten", "dragHint": "Zieh einen Pause-Block, um ihn zu verschieben. Pfeiltasten gehen auch (5 Min. pro Druck). THD füllt die Zeit drumherum.", "date": "Datum", "shift": "Schicht", "or": "oder", "addDay": "Tag hinzufügen", "importH": "ATOSS-PDF importieren", "dropStrong": "Personaleinsatzplan-PDF hier ablegen", "dropSub": "oder antippen, um es auszuwählen. Es wird nur in deinem Browser gelesen.", "seedBtn": "Eingebauten Plan neu laden", "seedInfo": "Eingebauter Plan: {0} – {1}", "seedNone": "Kein eingebauter Plan", "seedLoaded": "Eingebauter Plan geladen.", "alarms": "Alarme", "alarmHint": "Einschalten = Alarm zur Zeit. Mit 5, 10 oder 15 Min. kommen Vorwarnungen dazu.", "volume": "Lautstärke", "gotIt": "OK", "now": "JETZT", "minAgo": "vor {0} Min.", "inMin": "{0} in {1} Min.", "nowEv": "{0} jetzt", "nothing": "Nichts geplant", "importNext": "Importiere deinen nächsten ATOSS-Plan, um Alarme zu bekommen.", "at": "um", "until": "bis {0}", "freeDay": "Freier Tag", "noShift": "Keine Schicht eingetragen", "nextShift": "Nächste Schicht: {0}", "work": "{0} Arbeit", "noPlan": "Noch kein Plan", "free": "frei", "save": "Speichern", "cancel": "Abbrechen", "del": "Löschen", "shiftFor": "Schicht am {0}", "useEg": "z. B. THD 08:00-12:00", "pickDate": "Wähle zuerst ein Datum.", "enterTimes": "Gib Zeiten ein wie „THD 08:00-12:00, Pause 12:00-12:30“ oder „frei“.", "saved": "{0} gespeichert.", "warnBefore": "Vorwarnungen vor {0}", "pauseSlider": "Pause {0} bis {1}", "notPdf": "Das ist keine PDF. Exportiere den Plan aus ATOSS als PDF und lege ihn hier ab.", "reading": "PDF wird gelesen…", "noDates": "Keine Daten in dieser PDF gefunden. Ist es der Personaleinsatzplan-Export?", "showText": "Text anzeigen, den die Seite lesen konnte", "noText": "(kein Text: die PDF ist vielleicht ein Scan)", "found": "{0} Tage gefunden ({1} mit Schichten). Prüfen, dann speichern.", "breaksN": "{0} Pausen", "saveN": "{0} Tage speichern", "savedRange": "Gespeichert. Alarme gelten jetzt für {0} – {1}.", "pdfErr": "Diese PDF konnte nicht gelesen werden ({0}). Du kannst Tage auch von Hand im Dienstplan eintragen.", "plan": "Plan: {0} – {1}", "tStart": "THD Beginn", "tEnd": "THD Ende", "dayAbbr": "T", "language": "Sprache", "theme": "Darstellung", "themeAuto": "Auto (System)", "themeLight": "☀ Hell", "themeDark": "☾ Dunkel"}, "en": {"soundOn": "Sound on", "soundOff": "Sound off · screen alarm only", "test": "Test alarm", "wake": "Keep screen on", "wakeOn": "Screen stays on ✓", "wakeNA": "Not available here", "hint": "Keep this tab open. Browsers only allow sound after a click, so switch sound on each time you open the page.", "nextUp": "Next up", "today": "Today", "roster": "Roster", "prevWeek": "Previous week", "nextWeekBtn": "Next week ›", "thisWeek": "This week", "nextWeek": "Next week", "edit": "Edit", "dragHint": "Drag a Pause block to move it. Arrow keys work too (5 min per press). THD fills the time around it.", "date": "Date", "shift": "Shift", "or": "or", "addDay": "Add day", "importH": "Import ATOSS PDF", "dropStrong": "Drop the Personaleinsatzplan PDF here", "dropSub": "or click to choose it. It is read in your browser only.", "seedBtn": "Reload built-in plan", "seedInfo": "Built-in plan: {0} – {1}", "seedNone": "No built-in plan", "seedLoaded": "Built-in plan loaded.", "alarms": "Alarms", "alarmHint": "Switch on to ring on time. Add warnings before with 5, 10 or 15 min.", "volume": "Volume", "gotIt": "Got it", "now": "NOW", "minAgo": "{0} min ago", "inMin": "{0} in {1} min", "nowEv": "{0} now", "nothing": "Nothing planned", "importNext": "Import your next ATOSS plan to get alarms.", "at": "at", "until": "until {0}", "freeDay": "Free day", "noShift": "No shift entered", "nextShift": "Next shift: {0}", "work": "{0} work", "noPlan": "No plan yet", "free": "free", "save": "Save", "cancel": "Cancel", "del": "Delete", "shiftFor": "Shift for {0}", "useEg": "Use e.g. THD 08:00-12:00", "pickDate": "Pick a date first.", "enterTimes": "Enter times like “THD 08:00-12:00, Pause 12:00-12:30”, or “frei”.", "saved": "Saved {0}.", "warnBefore": "Warnings before {0}", "pauseSlider": "Pause {0} to {1}", "notPdf": "That is not a PDF. Export the plan from ATOSS as PDF and drop it here.", "reading": "Reading the PDF…", "noDates": "No dates found in this PDF. Is it the Personaleinsatzplan export?", "showText": "Show the text the page could read", "noText": "(no text: the PDF may be a scanned image)", "found": "Found {0} days ({1} with shifts). Check them, then save.", "breaksN": "{0} breaks", "saveN": "Save {0} days", "savedRange": "Saved. Alarms now cover {0} – {1}.", "pdfErr": "Could not read this PDF ({0}). You can still add days by hand in the roster.", "plan": "Plan: {0} – {1}", "tStart": "THD start", "tEnd": "THD end", "dayAbbr": "d", "language": "Language", "theme": "Appearance", "themeAuto": "Auto (system)", "themeLight": "☀ Light", "themeDark": "☾ Dark"}, "it": {"soundOn": "Audio acceso", "soundOff": "Audio spento · solo allarme visivo", "test": "Prova allarme", "wake": "Schermo sempre acceso", "wakeOn": "Lo schermo resta acceso ✓", "wakeNA": "Non disponibile qui", "hint": "Tieni aperta questa scheda. I browser consentono l’audio solo dopo un clic, quindi attiva l’audio ogni volta che apri la pagina.", "nextUp": "Prossimo", "today": "Oggi", "roster": "Turni", "prevWeek": "Settimana precedente", "nextWeekBtn": "Settimana prossima ›", "thisWeek": "Questa settimana", "nextWeek": "Settimana prossima", "edit": "Modifica", "dragHint": "Trascina un blocco Pause per spostarlo. Funzionano anche i tasti freccia (5 min per pressione). THD riempie il tempo intorno.", "date": "Data", "shift": "Turno", "or": "oppure", "addDay": "Aggiungi giorno", "importH": "Importa PDF ATOSS", "dropStrong": "Trascina qui il PDF Personaleinsatzplan", "dropSub": "oppure tocca per sceglierlo. Viene letto solo nel tuo browser.", "seedBtn": "Ricarica piano integrato", "seedInfo": "Piano integrato: {0} – {1}", "seedNone": "Nessun piano integrato", "seedLoaded": "Piano integrato caricato.", "alarms": "Allarmi", "alarmHint": "Attiva per suonare in orario. Aggiungi avvisi prima con 5, 10 o 15 min.", "volume": "Volume", "gotIt": "Ok", "now": "ORA", "minAgo": "{0} min fa", "inMin": "{0} tra {1} min", "nowEv": "{0} ora", "nothing": "Niente in programma", "importNext": "Importa il prossimo piano ATOSS per avere gli allarmi.", "at": "alle", "until": "fino alle {0}", "freeDay": "Giorno libero", "noShift": "Nessun turno inserito", "nextShift": "Prossimo turno: {0}", "work": "{0} di lavoro", "noPlan": "Nessun piano", "free": "libero", "save": "Salva", "cancel": "Annulla", "del": "Elimina", "shiftFor": "Turno del {0}", "useEg": "Es. THD 08:00-12:00", "pickDate": "Scegli prima una data.", "enterTimes": "Inserisci orari come «THD 08:00-12:00, Pause 12:00-12:30» oppure «frei».", "saved": "{0} salvato.", "warnBefore": "Avvisi prima di {0}", "pauseSlider": "Pause dalle {0} alle {1}", "notPdf": "Questo non è un PDF. Esporta il piano da ATOSS come PDF e trascinalo qui.", "reading": "Lettura del PDF…", "noDates": "Nessuna data trovata in questo PDF. È l’esportazione del Personaleinsatzplan?", "showText": "Mostra il testo che la pagina ha letto", "noText": "(nessun testo: il PDF potrebbe essere una scansione)", "found": "Trovati {0} giorni ({1} con turni). Controllali, poi salva.", "breaksN": "{0} pause", "saveN": "Salva {0} giorni", "savedRange": "Salvato. Gli allarmi ora coprono {0} – {1}.", "pdfErr": "Impossibile leggere questo PDF ({0}). Puoi comunque aggiungere i giorni a mano nei turni.", "plan": "Piano: {0} – {1}", "tStart": "THD inizio", "tEnd": "THD fine", "dayAbbr": "g", "language": "Lingua", "theme": "Aspetto", "themeAuto": "Auto (sistema)", "themeLight": "☀ Chiaro", "themeDark": "☾ Scuro"}, "fr": {"soundOn": "Son activé", "soundOff": "Son coupé · alarme visuelle seule", "test": "Tester l’alarme", "wake": "Garder l’écran allumé", "wakeOn": "L’écran reste allumé ✓", "wakeNA": "Non disponible ici", "hint": "Gardez cet onglet ouvert. Les navigateurs n’autorisent le son qu’après un clic : activez le son à chaque ouverture de la page.", "nextUp": "À suivre", "today": "Aujourd’hui", "roster": "Planning", "prevWeek": "Semaine précédente", "nextWeekBtn": "Semaine suivante ›", "thisWeek": "Cette semaine", "nextWeek": "Semaine prochaine", "edit": "Modifier", "dragHint": "Faites glisser un bloc Pause pour le déplacer. Les flèches marchent aussi (5 min par appui). THD remplit le temps autour.", "date": "Date", "shift": "Service", "or": "ou", "addDay": "Ajouter un jour", "importH": "Importer le PDF ATOSS", "dropStrong": "Déposez ici le PDF Personaleinsatzplan", "dropSub": "ou touchez pour le choisir. Il est lu uniquement dans votre navigateur.", "seedBtn": "Recharger le planning intégré", "seedInfo": "Planning intégré : {0} – {1}", "seedNone": "Aucun planning intégré", "seedLoaded": "Planning intégré chargé.", "alarms": "Alarmes", "alarmHint": "Activez pour sonner à l’heure. Ajoutez des rappels avant avec 5, 10 ou 15 min.", "volume": "Volume", "gotIt": "OK", "now": "MAINTENANT", "minAgo": "il y a {0} min", "inMin": "{0} dans {1} min", "nowEv": "{0} maintenant", "nothing": "Rien de prévu", "importNext": "Importez votre prochain planning ATOSS pour recevoir les alarmes.", "at": "à", "until": "jusqu’à {0}", "freeDay": "Jour de repos", "noShift": "Aucun service saisi", "nextShift": "Prochain service : {0}", "work": "{0} de travail", "noPlan": "Pas encore de planning", "free": "libre", "save": "Enregistrer", "cancel": "Annuler", "del": "Supprimer", "shiftFor": "Service du {0}", "useEg": "Ex. THD 08:00-12:00", "pickDate": "Choisissez d’abord une date.", "enterTimes": "Saisissez des horaires comme « THD 08:00-12:00, Pause 12:00-12:30 » ou « frei ».", "saved": "{0} enregistré.", "warnBefore": "Rappels avant {0}", "pauseSlider": "Pause de {0} à {1}", "notPdf": "Ce n’est pas un PDF. Exportez le planning depuis ATOSS en PDF et déposez-le ici.", "reading": "Lecture du PDF…", "noDates": "Aucune date trouvée dans ce PDF. Est-ce bien l’export du Personaleinsatzplan ?", "showText": "Afficher le texte que la page a pu lire", "noText": "(aucun texte : le PDF est peut-être une image scannée)", "found": "{0} jours trouvés ({1} avec service). Vérifiez, puis enregistrez.", "breaksN": "{0} pauses", "saveN": "Enregistrer {0} jours", "savedRange": "Enregistré. Les alarmes couvrent désormais {0} – {1}.", "pdfErr": "Impossible de lire ce PDF ({0}). Vous pouvez toujours ajouter les jours à la main dans le planning.", "plan": "Planning : {0} – {1}", "tStart": "THD début", "tEnd": "THD fin", "dayAbbr": "j", "language": "Langue", "theme": "Apparence", "themeAuto": "Auto (système)", "themeLight": "☀ Clair", "themeDark": "☾ Sombre"}};
+const LOCALES={de:'de-DE',en:'en-GB',it:'it-IT',fr:'fr-FR'};
+let LANG='de';try{const l=localStorage.getItem('shiftalarm.lang');if(I18N[l])LANG=l;}catch(e){}
+function t(k,...a){let s=(I18N[LANG]&&I18N[LANG][k])??I18N.de[k]??k;a.forEach((v,i)=>{s=s.split('{'+i+'}').join(v);});return s;}
+const LOC=()=>LOCALES[LANG];
+let THEME='auto';try{const v=localStorage.getItem('shiftalarm.theme');if(['auto','light','dark'].includes(v))THEME=v;}catch(e){}
+function applyTheme(){const r=document.documentElement;if(THEME==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',THEME);}
+applyTheme();
+const LS='shiftalarm.v2';
+const SEED={"2026-11-01": "frei", "2026-11-02": "THD 08:00-09:15, Pause 09:15-09:30, THD 09:30-11:00, Pause 11:00-12:00, THD 12:00-14:45, Pause 14:45-15:00, THD 15:00-18:00", "2026-11-03": "THD 09:15-11:30, Pause 11:30-11:45, THD 11:45-14:45, Pause 14:45-15:45, THD 15:45-17:45, Pause 17:45-18:00, THD 18:00-19:15", "2026-11-04": "THD 08:00-09:45, Pause 09:45-10:00, THD 10:00-11:00, Pause 11:00-12:00, THD 12:00-14:45, Pause 14:45-15:00, THD 15:00-18:00", "2026-11-05": "THD 11:00-13:15, Pause 13:15-13:30, THD 13:30-17:00, Pause 17:00-18:00, THD 18:00-19:30, Pause 19:30-19:45, THD 19:45-21:00", "2026-11-06": "THD 11:00-13:45, Pause 13:45-14:00, THD 14:00-15:30, Pause 15:30-16:30, THD 16:30-19:00, Pause 19:00-19:15, THD 19:15-21:00", "2026-11-07": "frei", "2026-11-08": "frei", "2026-11-09": "frei", "2026-11-10": "THD 11:00-13:45, Pause 13:45-14:00, THD 14:00-17:00, Pause 17:00-18:00, THD 18:00-19:45, Pause 19:45-20:00, THD 20:00-21:00", "2026-11-11": "THD 08:00-09:45, Pause 09:45-10:00, THD 10:00-12:00, Pause 12:00-13:00, THD 13:00-14:45, Pause 14:45-15:00, THD 15:00-17:00", "2026-11-12": "THD 08:00-09:15, Pause 09:15-09:30, THD 09:30-11:30, Pause 11:30-12:30, THD 12:30-14:30, Pause 14:30-14:45, THD 14:45-18:00", "2026-11-13": "THD 09:00-10:15, Pause 10:15-10:30, THD 10:30-12:00, Pause 12:00-13:00, THD 13:00-16:15, Pause 16:15-16:30, THD 16:30-19:00", "2026-11-14": "THD 10:00-11:00, Pause 11:00-11:15, THD 11:15-13:15, Pause 13:15-14:15, THD 14:15-16:45, Pause 16:45-17:00, THD 17:00-19:00", "2026-11-15": "frei", "2026-11-16": "THD 11:00-12:15, Pause 12:15-12:30, THD 12:30-14:30, Pause 14:30-15:30, THD 15:30-17:45, Pause 17:45-18:00, THD 18:00-21:00", "2026-11-17": "THD 08:00-09:30, Pause 09:30-09:45, THD 09:45-10:45, Meeting 10:45-11:00, THD 11:00-11:30, Pause 11:30-12:30, THD 12:30-16:15, Pause 16:15-16:30, THD 16:30-18:00", "2026-11-18": "THD 08:00-10:15, Pause 10:15-10:30, THD 10:30-11:45, Pause 11:45-12:45, THD 12:45-16:00, Pause 16:00-16:15, THD 16:15-18:00", "2026-11-19": "THD 11:00-13:15, Pause 13:15-13:30, THD 13:30-17:00, Pause 17:00-18:00, THD 18:00-19:15, Pause 19:15-19:30, THD 19:30-21:00", "2026-11-20": "THD 08:00-09:15, Pause 09:15-09:30, THD 09:30-11:00, Pause 11:00-12:00, THD 12:00-14:30, Pause 14:30-14:45, THD 14:45-18:00", "2026-11-21": "frei", "2026-11-22": "frei", "2026-11-23": "THD 08:00-10:15, Pause 10:15-10:30, THD 10:30-11:30, Pause 11:30-12:30, THD 12:30-16:15, Pause 16:15-16:30, THD 16:30-18:00", "2026-11-24": "frei", "2026-11-25": "THD 11:00-12:45, Pause 12:45-13:00, THD 13:00-16:15, Pause 16:15-17:15, THD 17:15-18:45, Pause 18:45-19:00, THD 19:00-21:00", "2026-11-26": "THD 08:00-10:15, Pause 10:15-10:30, THD 10:30-12:00, Pause 12:00-13:00, THD 13:00-16:00, Pause 16:00-16:15, THD 16:15-18:00", "2026-11-27": "THD 08:00-09:00, Pause 09:00-09:15, THD 09:15-11:00, Pause 11:00-12:00, THD 12:00-15:30, Pause 15:30-15:45, THD 15:45-18:00", "2026-11-28": "THD 09:00-11:00, Pause 11:00-11:15, THD 11:15-14:30, Pause 14:30-15:30, THD 15:30-17:15, Pause 17:15-17:30, THD 17:30-19:00", "2026-11-29": "frei", "2026-11-30": "THD 09:00-10:30, Pause 10:30-10:45, THD 10:45-13:00, Pause 13:00-14:00, THD 14:00-16:45, Pause 16:45-17:00, THD 17:00-19:00", "2026-12-01": "THD 11:00-12:30, Pause 12:30-12:45, THD 12:45-16:00, Pause 16:00-17:00, THD 17:00-18:45, Pause 18:45-19:00, THD 19:00-21:00", "2026-12-02": "THD 08:00-09:30, Pause 09:30-09:45, THD 09:45-11:30, Pause 11:30-12:30, THD 12:30-15:15, Pause 15:15-15:30, THD 15:30-18:00", "2026-12-03": "THD 08:00-09:15, Pause 09:15-09:30, THD 09:30-11:00, Pause 11:00-12:00, THD 12:00-14:45, Pause 14:45-15:00, THD 15:00-18:00", "2026-12-04": "THD 09:00-10:30, Pause 10:30-10:45, THD 10:45-12:00, Pause 12:00-13:00, THD 13:00-16:30, Pause 16:30-16:45, THD 16:45-19:00", "2026-12-05": "frei", "2026-12-06": "frei", "2026-12-07": "frei", "2026-12-08": "frei", "2026-12-09": "frei", "2026-12-10": "frei", "2026-12-11": "frei", "2026-12-12": "frei", "2026-12-13": "frei", "2026-12-14": "THD 11:00-14:00, Pause 14:00-14:15, THD 14:15-17:00, Pause 17:00-18:00, THD 18:00-19:45, Pause 19:45-20:00, THD 20:00-21:00", "2026-12-15": "THD 09:00-11:00, Pause 11:00-11:15, THD 11:15-13:00, Pause 13:00-14:00, THD 14:00-17:15, Pause 17:15-17:30, THD 17:30-19:00", "2026-12-16": "frei", "2026-12-17": "THD 08:00-09:15, Pause 09:15-09:30, THD 09:30-11:30, Pause 11:30-12:30, THD 12:30-15:30, Pause 15:30-15:45, THD 15:45-18:00", "2026-12-18": "THD 11:00-12:45, Pause 12:45-13:00, THD 13:00-17:00, Pause 17:00-18:00, THD 18:00-19:45, Pause 19:45-20:00, THD 20:00-21:00", "2026-12-19": "THD 09:00-10:45, Pause 10:45-11:00, THD 11:00-13:30, Pause 13:30-14:30, THD 14:30-17:00, Pause 17:00-17:15, THD 17:15-19:00", "2026-12-20": "frei", "2026-12-21": "THD 08:00-10:00, Pause 10:00-10:15, THD 10:15-12:00, Pause 12:00-13:00, THD 13:00-16:00, Pause 16:00-16:15, THD 16:15-18:00", "2026-12-22": "THD 08:00-10:00, Pause 10:00-10:15, THD 10:15-12:00, Pause 12:00-13:00, THD 13:00-15:30, Pause 15:30-15:45, THD 15:45-18:00", "2026-12-23": "THD 09:00-10:45, Pause 10:45-11:00, THD 11:00-13:00, Pause 13:00-14:00, THD 14:00-16:45, Pause 16:45-17:00, THD 17:00-19:00", "2026-12-24": "THD 09:00-09:45, Pause 09:45-10:00, THD 10:00-12:00, Pause 12:00-13:00, THD 13:00-16:00", "2026-12-25": "frei", "2026-12-26": "frei", "2026-12-27": "frei", "2026-12-28": "THD 08:00-10:45, Pause 10:45-11:00, THD 11:00-12:00, Pause 12:00-13:00, THD 13:00-16:00, Pause 16:00-16:15, THD 16:15-18:00", "2026-12-29": "THD 08:00-10:00, Pause 10:00-10:15, THD 10:15-12:00, Pause 12:00-13:00, THD 13:00-15:30, Pause 15:30-15:45, THD 15:45-18:00", "2026-12-30": "THD 09:00-10:45, Pause 10:45-11:00, THD 11:00-13:00, Pause 13:00-14:00, THD 14:00-16:45, Pause 16:45-17:00, THD 17:00-19:00", "2026-12-31": "THD 09:00-09:45, Pause 09:45-10:00, THD 10:00-12:00, Pause 12:00-13:00, THD 13:00-16:00"};
+const TYPES={start:{name:'',cls:'c-work',col:'--work'},breakStart:{name:'Pause',cls:'c-break',col:'--break'},meeting:{name:'Meeting',cls:'c-meet',col:'--meet'},end:{name:'',cls:'c-free',col:'--alert'}};
+function typeNames(){TYPES.start.name=t('tStart');TYPES.end.name=t('tEnd');}typeNames();
+const evName=e=>e.label||TYPES[e.type].name;
+const OFFSETS=[15,10,5,0];
+let state;
+function defaults(){const a={};for(const k of ['start','breakStart','meeting','end'])a[k]={on:true,pre:[10,5]};return {days:{},settings:{alarms:a,volume:0.7},fired:[]};}
+function load(){
+  let s=null;try{s=JSON.parse(localStorage.getItem(LS));}catch(e){}
+  if(!s||!s.days){s=defaults();}
+  for(const k in SEED)if(!(k in s.days))s.days[k]=SEED[k];
+  const d=defaults(),old=s.settings||{};const al={};
+  for(const k in d.settings.alarms){
+    if(old.alarms&&old.alarms[k])al[k]={on:!!old.alarms[k].on,pre:(old.alarms[k].pre||[]).filter(n=>n>0)};
+    else if(old.types)al[k]={on:old.types[k]!==false,pre:(old.offsets||[10,5]).filter(n=>n>0)};
+    else al[k]=d.settings.alarms[k];
+  }
+  s.settings={volume:old.volume??d.settings.volume,alarms:al};s.fired=s.fired||[];
+  return s;
+}
+function save(){try{localStorage.setItem(LS,JSON.stringify(state));}catch(e){}}
+state=load();
+
+const pad=n=>String(n).padStart(2,'0');
+const key=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hm=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dm=d=>d.toLocaleDateString(LOC(),{day:'numeric',month:'short'});
+function fromKey(k){const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d);}
+function kind(label){const l=label.toLowerCase();return l.startsWith('pause')?'break':l.startsWith('meeting')?'meet':'work';}
+
+function parseSegs(str){
+  const out=[];const re=/([A-Za-zÄÖÜäöüß]+)?\s*(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/g;let m;
+  while((m=re.exec(str))){out.push({label:m[1]||'THD',s:+m[2]*60+ +m[3],e:+m[4]*60+ +m[5]});}
+  out.sort((a,b)=>a.s-b.s);
+  out.forEach(g=>{if(g.e<=g.s)g.e+=1440;});
+  return out;
+}
+function segsToStr(segs){return segs.map(g=>`${g.label} ${pad(Math.floor(g.s/60)%24)}:${pad(g.s%60)}-${pad(Math.floor(g.e/60)%24)}:${pad(g.e%60)}`).join(', ');}
+function at(k,min){const d=fromKey(k);d.setMinutes(min);return d;}
+
+function dayEvents(k){
+  const v=state.days[k];if(!v||/^\s*frei\s*$/i.test(v))return [];
+  const segs=parseSegs(v);if(!segs.length)return [];
+  const ev=[];const last=segs[segs.length-1];
+  ev.push({t:at(k,segs[0].s),type:kind(segs[0].label)==='meet'?'meeting':'start',k,label:segs[0].label,until:at(k,segs[0].e)});
+  segs.forEach((g,i)=>{
+    if(i===0)return;
+    const kd=kind(g.label),prev=kind(segs[i-1].label);
+    if(kd==='break')ev.push({t:at(k,g.s),type:'breakStart',k,label:g.label,until:at(k,g.e)});
+    else if(kd==='meet')ev.push({t:at(k,g.s),type:'meeting',k,label:g.label,until:at(k,g.e)});
+    else if(prev==='break')ev.push({t:at(k,g.s),type:'start',k,label:g.label,until:at(k,g.e)});
+  });
+  ev.push({t:at(k,last.e),type:'end',k});
+  return ev;
+}
+function eventsAround(now,daysBack,daysFwd){
+  const out=[];for(let i=-daysBack;i<=daysFwd;i++){const d=new Date(now);d.setDate(d.getDate()+i);out.push(...dayEvents(key(d)));}
+  return out.sort((a,b)=>a.t-b.t);
+}
+
+/* ---------- sound ---------- */
+let ctx=null,armed=false;
+function beep(f,dur,when,vol){
+  const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f;
+  g.gain.setValueAtTime(0.0001,when);g.gain.exponentialRampToValueAtTime(Math.max(0.0002,vol),when+0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001,when+dur);o.connect(g).connect(ctx.destination);o.start(when);o.stop(when+dur+0.05);
+}
+function playPattern(off){
+  if(!ctx||!armed)return;if(ctx.state==='suspended')ctx.resume();
+  const v=state.settings.volume,t=ctx.currentTime+0.05;
+  if(off>=10){beep(660,.25,t,v);beep(660,.25,t+.4,v);}
+  else if(off>0){[0,.3,.6].forEach(d=>beep(880,.2,t+d,v));}
+  else{[[784,0],[988,.22],[1175,.44],[1568,.66]].forEach(([f,d])=>beep(f,.35,t+d,v));}
+}
+let ringTimer=null,titleTimer=null,curAlarm=null;
+function updateAlarmCount(){
+  if(!curAlarm)return;const ms=curAlarm.t-Date.now(),el=document.getElementById('alarmCount');
+  if(ms>0){const s=Math.ceil(ms/1000);el.textContent=`${pad(Math.floor(s/60))}:${pad(s%60)}`;}
+  else{const s=Math.floor(-ms/1000);el.textContent=s<60?t('now'):t('minAgo',Math.floor(s/60));}
+}
+function showAlarm(ev,off){
+  const T=TYPES[ev.type];
+  const what=evName(ev);
+  document.getElementById('alarmBig').textContent=off?t('inMin',what,off):t('nowEv',what);
+  document.getElementById('alarmAt').textContent=hm(ev.t)+(ev.until?` – ${hm(ev.until)}`:'');
+  document.getElementById('overlay').style.setProperty('--a',`var(${T.col})`);curAlarm=ev;updateAlarmCount();
+  document.getElementById('overlay').hidden=false;
+  clearInterval(ringTimer);clearInterval(titleTimer);
+  playPattern(off);
+  try{navigator.vibrate&&navigator.vibrate(off?[300,150,300]:[600,200,600,200,600]);}catch(_){ }
+  if(off===0){let n=0;ringTimer=setInterval(()=>{if(++n>10){clearInterval(ringTimer);return;}playPattern(0);},2500);}
+  let flip=false;const base='Shift Alarm';titleTimer=setInterval(()=>{flip=!flip;document.title=flip?`⏰ ${document.getElementById('alarmBig').textContent}`:base;},900);
+  document.getElementById('dismissBtn').focus();
+}
+function dismiss(){curAlarm=null;document.getElementById('overlay').hidden=true;clearInterval(ringTimer);clearInterval(titleTimer);document.title='Shift Alarm';}
+document.getElementById('dismissBtn').onclick=dismiss;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')dismiss();});
+
+document.getElementById('armBtn').onclick=async()=>{
+  if(armed){armed=false;dismiss();renderArm();return;}
+  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();armed=true;playPattern(5);}catch(e){armed=false;}
+  renderArm();
+};
+document.getElementById('testBtn').onclick=async()=>{
+  if(!armed){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();armed=true;renderArm();}catch(e){}}
+  showAlarm({t:new Date(Date.now()+5*60000),type:'breakStart',label:'Pause',until:new Date(Date.now()+20*60000)},5);
+};
+function renderArm(){
+  document.getElementById('armStatus').textContent=armed?t('soundOn'):t('soundOff');
+  document.getElementById('armBtn').setAttribute('aria-checked',String(armed));
+}
+let wake=null;
+document.getElementById('wakeBtn').onclick=async e=>{
+  const b=e.currentTarget;
+  if(wake){try{await wake.release();}catch(_){ }wake=null;b.textContent=t('wake');return;}
+  try{wake=await navigator.wakeLock.request('screen');b.textContent=t('wakeOn');wake.addEventListener('release',()=>{wake=null;b.textContent=t('wake');});}
+  catch(_){b.textContent=t('wakeNA');setTimeout(()=>b.textContent=t('wake'),2500);}
+};
+
+/* ---------- alarm loop ---------- */
+function checkAlarms(now){
+  const firedSet=new Set(state.fired);let changed=false;
+  const evs=eventsAround(now,1,1);
+  for(const ev of evs){
+    const a=state.settings.alarms[ev.type];if(!a||!a.on)continue;
+    for(const off of [0,...a.pre].sort((x,y)=>y-x)){
+      const when=ev.t.getTime()-off*60000,k=`${ev.t.getTime()}|${ev.type}|${off}`;
+      if(now>=when&&now-when<120000&&!firedSet.has(k)){firedSet.add(k);changed=true;showAlarm(ev,off);}
+    }
+  }
+  if(changed){const cut=now-3*864e5;state.fired=[...firedSet].filter(k=>+k.split('|')[0]>cut);save();}
+}
+
+/* ---------- render ---------- */
+function fmtCount(ms){
+  const s=Math.max(0,Math.round(ms/1000));
+  if(s>=3600){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h>=24?`${Math.floor(h/24)} ${t('dayAbbr')} ${h%24} h`:`${h} h ${pad(m)} min`;}
+  return `${pad(Math.floor(s/60))}:${pad(s%60)}`;
+}
+function dayLabel(d){return d.toLocaleDateString(LOC(),{weekday:'short',day:'numeric',month:'short'});}
+function renderClock(now){
+  document.getElementById('clock').innerHTML=`${pad(now.getHours())}:${pad(now.getMinutes())}<span class="sec">:${pad(now.getSeconds())}</span>`;
+  document.getElementById('date').textContent=now.toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+function renderNext(now){
+  const evs=eventsAround(now,0,40).filter(e=>e.t>now);
+  const el=document.getElementById('nextBody');
+  if(!evs.length){el.innerHTML=`<div class="next-type">${t('nothing')}</div><p class="muted">${t('importNext')}</p>`;return;}
+  const e=evs[0],T=TYPES[e.type],sameDay=key(e.t)===key(now);
+  const what=evName(e);
+  el.innerHTML=`<div class="next-type" style="color:var(${T.col})">${esc(what)}</div>
+   <div class="next-when">${sameDay?t('today'):dayLabel(e.t)} ${t('at')} <span class="mono">${hm(e.t)}</span>${e.until?` <span class="muted">${t('until',hm(e.until))}</span>`:''}</div>
+   <div class="count">${fmtCount(e.t-now)}</div>
+   <div class="after">${evs.slice(1,4).map(x=>`<div><span class="mono">${hm(x.t)}</span><span>${esc(evName(x))}${key(x.t)!==key(e.t)?` <span class="muted">· ${dayLabel(x.t)}</span>`:''}</span></div>`).join('')}</div>`;
+}
+function renderToday(now){
+  const k=key(now),v=state.days[k],body=document.getElementById('todayBody');
+  document.getElementById('todayTitle').textContent=t('today');
+  const segs=v&&!/^\s*frei\s*$/i.test(v)?parseSegs(v):[];
+  if(!segs.length){
+    document.getElementById('todaySum').textContent='';
+    let nx=null;for(let i=1;i<40&&!nx;i++){const d=new Date(now);d.setDate(d.getDate()+i);const ev=dayEvents(key(d));if(ev.length)nx=ev[0];}
+    body.innerHTML=`<p style="margin:10px 0 0"><span class="chip c-free">${v?t('freeDay'):t('noShift')}</span>${nx?` <span class="muted">${t('nextShift',dayLabel(nx.t)+', '+hm(nx.t))}</span>`:''}</p>`;return;
+  }
+  const s0=segs[0].s,e0=segs[segs.length-1].e,span=e0-s0;
+  const work=segs.filter(g=>kind(g.label)!=='break').reduce((a,g)=>a+g.e-g.s,0);
+  document.getElementById('todaySum').textContent=`${hmMin(s0)}–${hmMin(e0)} · ${t('work',Math.floor(work/60)+' h '+pad(work%60))}`;
+  const nowMin=now.getHours()*60+now.getMinutes()+now.getSeconds()/60;
+  const pct=m=>((m-s0)/span*100);
+  const nowP=pct(nowMin);
+  const ticks=[s0,...segs.filter(g=>kind(g.label)==='break').map(g=>g.s),e0];
+  body.innerHTML=`<div class="strip">${segs.map(g=>`<div class="seg ${kind(g.label)}" style="left:${pct(g.s)}%;width:${(g.e-g.s)/span*100}%" title="${esc(g.label)} ${hmMin(g.s)}–${hmMin(g.e)}"></div>`).join('')}
+    ${nowP>0?`<div class="done" style="width:${Math.min(100,nowP)}%"></div>`:''}${nowP>=0&&nowP<=100?`<div class="nowline" style="left:calc(${nowP}% - 1px)"></div>`:''}</div>
+    <div class="ticks mono muted">${ticks.map(m=>`<span style="left:${pct(m)}%">${hmMin(m)}</span>`).join('')}</div>
+    <div class="events">${dayEvents(k).map(e=>`<div class="ev ${e.t<now?'past':''}"><span class="mono">${hm(e.t)}</span><span class="chip ${TYPES[e.type].cls}">${esc(evName(e))}</span></div>`).join('')}</div>`;
+}
+function hmMin(m){m=Math.round(m);return `${pad(Math.floor(m/60)%24)}:${pad(m%60)}`;}
+const T0=7*60,T1=22*60;
+const tx=m=>Math.max(0,Math.min(100,(m-T0)/(T1-T0)*100));
+function renderAxis(){let h='';for(let i=7;i<=22;i++)h+=`<span class="${(i-7)%2?'odd':''}" style="left:${(i-7)/15*100}%">${pad(i)}</span>`;document.getElementById('axis').innerHTML=h;}
+// rebuild a day: keep Pause/Meeting blocks, fill the gaps with the work label
+function rebuildDay(segs){
+  const S=Math.min(...segs.map(g=>g.s)),E=Math.max(...segs.map(g=>g.e));
+  const wl=segs.find(g=>kind(g.label)==='work')?.label||'THD';
+  const blk=segs.filter(g=>kind(g.label)!=='work').sort((a,b)=>a.s-b.s);
+  const out=[];let c=S;
+  blk.forEach(b=>{if(b.s>c)out.push({label:wl,s:c,e:b.s});out.push(b);c=b.e;});
+  if(c<E)out.push({label:wl,s:c,e:E});
+  return out;
+}
+function moveBounds(segs,i){
+  const g=segs[i],d=g.e-g.s,S=segs[0].s,E=segs[segs.length-1].e;
+  const others=segs.filter((o,j)=>j!==i&&kind(o.label)!=='work');
+  let lo=S,hi=E-d;
+  others.forEach(o=>{if(o.e<=g.s)lo=Math.max(lo,o.e);else if(o.s>=g.e)hi=Math.min(hi,o.s-d);});
+  return [lo,hi];
+}
+function commitMove(k,i,newS){
+  const segs=parseSegs(state.days[k]);const g=segs[i];if(!g)return;
+  const d=g.e-g.s;g.s=newS;g.e=newS+d;
+  state.days[k]=segsToStr(rebuildDay(segs));save();refresh();
+}
+let drag=null;
+document.getElementById('days').addEventListener('pointerdown',e=>{
+  const b=e.target.closest('.pblk');if(!b)return;e.preventDefault();
+  const k=b.dataset.k,i=+b.dataset.i,segs=parseSegs(state.days[k]),g=segs[i];
+  const track=b.parentElement.getBoundingClientRect();
+  drag={b,k,i,x0:e.clientX,s0:g.s,d:g.e-g.s,ppm:track.width/(T1-T0),bounds:moveBounds(segs,i),cur:g.s};
+  b.setPointerCapture(e.pointerId);b.classList.add('drag');
+  b.innerHTML=`<span class="tip">${hmMin(g.s)}–${hmMin(g.e)}</span>`;
+});
+document.getElementById('days').addEventListener('pointermove',e=>{
+  if(!drag)return;
+  let s=drag.s0+Math.round((e.clientX-drag.x0)/drag.ppm/5)*5;
+  s=Math.max(drag.bounds[0],Math.min(drag.bounds[1],s));drag.cur=s;
+  drag.b.style.left=tx(s)+'%';drag.b.firstChild.textContent=`${hmMin(s)}–${hmMin(s+drag.d)}`;
+});
+function endDrag(){if(!drag)return;const d=drag;drag=null;d.b.classList.remove('drag');d.b.innerHTML='';if(d.cur!==d.s0)commitMove(d.k,d.i,d.cur);}
+document.getElementById('days').addEventListener('pointerup',endDrag);
+document.getElementById('days').addEventListener('pointercancel',endDrag);
+document.getElementById('days').addEventListener('keydown',e=>{
+  const b=e.target.closest('.pblk');if(!b||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();
+  const k=b.dataset.k,i=+b.dataset.i,segs=parseSegs(state.days[k]),[lo,hi]=moveBounds(segs,i);
+  const s=Math.max(lo,Math.min(hi,segs[i].s+(e.key==='ArrowRight'?5:-5)));
+  if(s!==segs[i].s){commitMove(k,i,s);const nb=document.querySelector(`.pblk[data-k="${k}"][aria-valuetext="${hmMin(s)}"]`);nb&&nb.focus();}
+});
+let editing=null,weekOff=0;
+function renderDays(){
+  const now=new Date(),today=key(now);
+  const mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-((now.getDay()+6)%7)+7*weekOff);
+  const keys=[...Array(7)].map((_,i)=>key(new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i)));
+  const sun=fromKey(keys[6]);
+  document.getElementById('wkLabel').textContent=weekOff===0?t('thisWeek'):weekOff===1?t('nextWeek'):`${dm(mon)} – ${dm(sun)}`;
+  document.getElementById('wkNext').setAttribute('title',`${dm(mon)} – ${dm(sun)}`);
+  document.getElementById('wkNow').hidden=weekOff===0;
+  const wrap=document.getElementById('days');
+  wrap.innerHTML=keys.map(k=>{
+    const v=state.days[k]??'',d=fromKey(k),free=/^\s*frei\s*$/i.test(v),segs=free?[]:parseSegs(v);
+    const head=`<div class="dname">${dayLabel(d)}</div>`;
+    if(editing===k)return `<div class="day">${head}<div class="edit"><input type="text" id="ed-${k}" value="${esc(v)}" aria-label="${t('shiftFor',dayLabel(d))}"><button class="primary" data-save="${k}">${t('save')}</button><button data-cancel>${t('cancel')}</button><button class="danger" data-del="${k}">${t('del')}</button></div></div>`;
+    const sub=free||!segs.length?'':`<div class="dsub mono">${hmMin(segs[0].s)}–${hmMin(segs[segs.length-1].e)}</div>`;
+    let inner=v?`<div class="freelbl"><span class="chip c-free">${t('free')}</span></div>`:`<div class="freelbl muted" style="font-size:.8rem">${t('noPlan')}</div>`;
+    if(segs.length){
+      const S=segs[0].s,E=segs[segs.length-1].e;
+      inner=`<div class="wblk" style="left:${tx(S)}%;width:${tx(E)-tx(S)}%"><span>${esc(segs.find(g=>kind(g.label)==='work')?.label||'THD')}</span></div>`+
+        segs.map((g,i)=>kind(g.label)==='break'?`<div class="pblk" tabindex="0" role="slider" aria-label="${t('pauseSlider',hmMin(g.s),hmMin(g.e))}" aria-valuetext="${hmMin(g.s)}" data-k="${k}" data-i="${i}" style="left:${tx(g.s)}%;width:${tx(g.e)-tx(g.s)}%" title="Pause ${hmMin(g.s)}–${hmMin(g.e)}"></div>`
+          :kind(g.label)==='meet'?`<div class="mblk" style="left:${tx(g.s)}%;width:${tx(g.e)-tx(g.s)}%" title="${esc(g.label)} ${hmMin(g.s)}–${hmMin(g.e)}"></div>`:'').join('');
+    }
+    return `<div class="day ${k===today?'today':''} ${v?'':'empty'}"><div>${head}${sub}</div>
+      <div class="track" data-track="${k}">${inner}</div>
+      <button class="small" data-edit="${k}">${t('edit')}</button></div>`;
+  }).join('');
+  const all=Object.keys(state.days).sort();
+  document.getElementById('rangeInfo').textContent=all.length?t('plan',dayLabel(fromKey(all[0])),dayLabel(fromKey(all[all.length-1]))):'';
+}
+document.getElementById('days').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.edit){editing=b.dataset.edit;renderDays();const i=document.getElementById('ed-'+editing);i&&i.focus();}
+  else if(b.dataset.cancel!==undefined){editing=null;renderDays();}
+  else if(b.dataset.del){delete state.days[b.dataset.del];editing=null;save();refresh();}
+  else if(b.dataset.save){const k=b.dataset.save,v=document.getElementById('ed-'+k).value.trim();
+    if(!/^frei$/i.test(v)&&!parseSegs(v).length){b.textContent=t('useEg');return;}
+    state.days[k]=/^frei$/i.test(v)?'frei':segsToStr(parseSegs(v));editing=null;save();refresh();}
+});
+document.getElementById('wkPrev').onclick=()=>{weekOff--;editing=null;renderDays();};
+document.getElementById('wkNext').onclick=()=>{weekOff++;editing=null;renderDays();};
+document.getElementById('wkNow').onclick=()=>{weekOff=0;editing=null;renderDays();};
+document.getElementById('addBtn').onclick=()=>{
+  const d=document.getElementById('addDate').value,v=document.getElementById('addText').value.trim(),m=document.getElementById('addMsg');
+  if(!d){m.className='msg err';m.textContent=t('pickDate');return;}
+  if(!/^frei$/i.test(v)&&!parseSegs(v).length){m.className='msg err';m.textContent=t('enterTimes');return;}
+  state.days[d]=/^frei$/i.test(v)?'frei':segsToStr(parseSegs(v));save();m.className='msg';m.textContent=t('saved',dayLabel(fromKey(d)));document.getElementById('addText').value='';refresh();
+};
+
+/* ---------- settings ---------- */
+function renderSettings(){
+  document.getElementById('alarmOpts').innerHTML=Object.entries(TYPES).map(([k,ty])=>{const a=state.settings.alarms[k];
+    return `<div class="arow ${a.on?'':'off'}" data-row="${k}">
+      <label class="sw"><input type="checkbox" id="al-${k}" data-on="${k}" ${a.on?'checked':''}><span class="knob"></span><span class="chip ${ty.cls}">${ty.name}</span></label>
+      <div class="pre" role="group" aria-label="${t('warnBefore',ty.name)}">${[15,10,5].map(n=>`<label><input type="checkbox" id="al-${k}-${n}" data-k="${k}" data-pre="${n}" ${a.pre.includes(n)?'checked':''}><span>${n} min</span></label>`).join('')}</div>
+    </div>`;}).join('');
+  document.getElementById('vol').value=state.settings.volume;
+}
+document.getElementById('alarmOpts').onchange=e=>{
+  const t=e.target;
+  if(t.dataset.on){const a=state.settings.alarms[t.dataset.on];a.on=t.checked;t.closest('.arow').classList.toggle('off',!a.on);}
+  else if(t.dataset.pre){const a=state.settings.alarms[t.dataset.k],n=+t.dataset.pre,set=new Set(a.pre);t.checked?set.add(n):set.delete(n);a.pre=[...set];}
+  save();
+};
+document.getElementById('vol').oninput=e=>{state.settings.volume=+e.target.value;save();};
+document.getElementById('vol').onchange=()=>playPattern(5);
+
+/* ---------- PDF import ---------- */
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfReady=null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s);});}
+function ensurePdf(){
+  if(!pdfReady)pdfReady=(async()=>{await loadScript(PDFJS+'pdf.min.js');await loadScript(PDFJS+'pdf.worker.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';return window.pdfjsLib;})();
+  return pdfReady;
+}
+// Join text runs that sit on one line, adding a space only where there is a visible gap.
+function joinLine(its){
+  its=[...its].sort((a,b)=>a.x-b.x);let str='',map=[],end=null;
+  for(const it of its){
+    const cw=it.s.length?(it.w||it.s.length*5)/it.s.length:5;
+    if(end!==null&&it.x-end>cw*0.4){str+=' ';map.push(end);}
+    for(let i=0;i<it.s.length;i++){str+=it.s[i];map.push(it.x+cw*i);}
+    end=it.x+(it.w||cw*it.s.length);
+  }
+  return {str,map};
+}
+function toLines(items){
+  const lines=[];
+  [...items].sort((a,b)=>a.y-b.y).forEach(it=>{
+    const l=lines.find(l=>Math.abs(l.y-it.y)<3);
+    l?l.items.push(it):lines.push({y:it.y,items:[it]});
+  });
+  return lines;
+}
+let lastText='';
+// Reads the plan by position: page coordinates are turned into screen coordinates (ATOSS pages are rotated),
+// the header row of dates gives the columns, and every text block goes to the date column it sits under.
+async function parsePdf(buf){
+  const lib=await ensurePdf();
+  const doc=await lib.getDocument({data:buf,isEvalSupported:false}).promise;
+  const result={};lastText='';
+  for(let p=1;p<=doc.numPages;p++){
+    const page=await doc.getPage(p);const vp=page.getViewport({scale:1});const tc=await page.getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>{const t=lib.Util.transform(vp.transform,i.transform);return {s:i.str,x:t[4],y:t[5],w:i.width||0};});
+    const lines=toLines(items);
+    let best=null;
+    for(const l of lines){
+      const {str,map}=joinLine(l.items);lastText+=str+'\n';
+      if(/gedruckt|seite/i.test(str))continue;
+      const clean=str.replace(/\d{1,2}\.\d{1,2}\.\d{2,4}\s*[-–]\s*\d{1,2}\.\d{1,2}\.\d{2,4}/g,m=>' '.repeat(m.length));
+      const ds=[];const re=/(\d{1,2})\.(\d{1,2})\.(\d{2,4})/g;let m;
+      while((m=re.exec(clean))){const x0=map[m.index],x1=map[m.index+m[0].length-1]??x0;ds.push({c:(x0+x1)/2+2,d:m[1].padStart(2,'0'),m:m[2].padStart(2,'0'),yy:m[3]});}
+      if(ds.length&&(!best||ds.length>best.ds.length))best={y:l.y,ds};
+    }
+    if(!best)continue;
+    const heads=best.ds.sort((a,b)=>a.c-b.c);
+    const cols=heads.map(()=>[]);
+    items.forEach(it=>{
+      if(it.y<=best.y+1)return;
+      const c=it.x+it.w/2;let bi=0,bd=Infinity;
+      heads.forEach((h,i)=>{const d=Math.abs(h.c-c);if(d<bd){bd=d;bi=i;}});
+      cols[bi].push(it);
+    });
+    heads.forEach((h,i)=>{
+      const y=h.yy.length===2?2000+ +h.yy:+h.yy;const k=`${y}-${h.m}-${h.d}`;
+      const txt=toLines(cols[i]).map(l=>joinLine(l.items).str).join(' ');
+      const segs=parseSegs(txt);
+      result[k]=segs.length?segsToStr(segs):'frei';
+    });
+  }
+  return result;
+}
+let pending=null;
+async function handleFile(f){
+  const m=document.getElementById('impMsg'),pv=document.getElementById('impPreview');pv.innerHTML='';
+  if(!f)return;
+  if(!/pdf$/i.test(f.name)&&f.type!=='application/pdf'){m.className='msg err';m.textContent=t('notPdf');return;}
+  m.className='msg';m.textContent=t('reading');
+  try{
+    const res=await parsePdf(new Uint8Array(await f.arrayBuffer()));
+    const ks=Object.keys(res).sort();
+    if(!ks.length){m.className='msg err';m.textContent=t('noDates');pv.innerHTML=`<details style="margin-top:8px"><summary class="muted">${t('showText')}</summary><pre style="white-space:pre-wrap;font-size:.75rem;max-height:200px;overflow:auto">${esc(lastText.slice(0,1500))||t('noText')}</pre></details>`;return;}
+    pending=res;const work=ks.filter(k=>res[k]!=='frei').length;
+    m.textContent=t('found',ks.length,work);
+    pv.innerHTML=`<div class="preview"><table>${ks.map(k=>{const v=res[k],s=v==='frei'?[]:parseSegs(v);return `<tr><td class="mono" style="white-space:nowrap">${dayLabel(fromKey(k))}</td><td>${v==='frei'?`<span class="chip c-free">${t('free')}</span>`:`<span class="mono">${hmMin(s[0].s)}–${hmMin(s[s.length-1].e)}</span> <span class="muted">· ${t('breaksN',s.filter(g=>kind(g.label)==='break').length)}</span>`}</td></tr>`;}).join('')}</table></div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="impSave">${t('saveN',ks.length)}</button><button id="impCancel">${t('cancel')}</button></div>`;
+    document.getElementById('impSave').onclick=()=>{Object.assign(state.days,pending);state.seeded=false;pending=null;save();pv.innerHTML='';m.textContent=t('savedRange',dayLabel(fromKey(ks[0])),dayLabel(fromKey(ks[ks.length-1])));refresh();};
+    document.getElementById('impCancel').onclick=()=>{pending=null;pv.innerHTML='';m.textContent='';};
+  }catch(err){m.className='msg err';m.textContent=t('pdfErr',(err&&err.message)||String(err));}
+}
+const drop=document.getElementById('drop');
+document.getElementById('file').onchange=e=>{handleFile(e.target.files[0]);e.target.value='';};
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>handleFile(e.dataTransfer.files[0]));
+
+/* ---------- loop ---------- */
+function refresh(){const n=new Date();renderToday(n);renderNext(n);renderDays();}
+let lastMin=-1;
+function tick(){
+  const n=new Date();renderClock(n);renderNext(n);
+  if(n.getMinutes()!==lastMin){lastMin=n.getMinutes();renderToday(n);}
+  checkAlarms(n.getTime());
+  updateAlarmCount();
+}
+// alarms that passed while the page was closed don't ring on load
+(function markPast(){const now=Date.now(),s=new Set(state.fired);eventsAround(new Date(),1,1).forEach(ev=>OFFSETS.forEach(o=>{const w=ev.t.getTime()-o*60000;if(w<now-5000)s.add(`${ev.t.getTime()}|${ev.type}|${o}`);}));state.fired=[...s];})();
+function renderSeed(){const ks=Object.keys(SEED).sort();document.getElementById('seedInfo').textContent=(ks.length?t('seedInfo',dayLabel(fromKey(ks[0])),dayLabel(fromKey(ks[ks.length-1]))):t('seedNone'))+' (v16)';}
+document.getElementById('seedBtn').onclick=()=>{Object.assign(state.days,SEED);save();refresh();document.getElementById('impMsg').textContent=t('seedLoaded');};
+function applyLang(){
+  document.documentElement.lang=LANG;typeNames();
+  document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});
+  document.querySelectorAll('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));
+  document.getElementById('addText').placeholder=`THD 08:00-12:00, Pause 12:00-12:30, THD 12:30-17:00  ${t('or')}  frei`;
+  document.getElementById('lang').value=LANG;
+  document.getElementById('wakeBtn').textContent=wake?t('wakeOn'):t('wake');
+  renderSeed();renderSettings();renderArm();renderClock(new Date());renderAxis();refresh();
+}
+document.getElementById('theme').value=THEME;
+document.getElementById('theme').onchange=e=>{THEME=e.target.value;try{localStorage.setItem('shiftalarm.theme',THEME);}catch(_){ }applyTheme();};
+document.getElementById('lang').onchange=e=>{LANG=e.target.value;try{localStorage.setItem('shiftalarm.lang',LANG);}catch(_){ }applyLang();};
+applyLang();
+renderAxis();renderSettings();renderArm();refresh();tick();setInterval(tick,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});
+</script>
