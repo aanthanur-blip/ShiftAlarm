@@ -16,6 +16,10 @@ object AlarmSettings {
     fun setWarning(ctx: Context, type: String, min: Int, on: Boolean) =
         prefs(ctx).edit().putBoolean("pre_${type}_$min", on).apply()
 
+    /** Quiet (default): the screen turns on, the widget blinks, a short rumble. Loud: sound and a full-screen alarm. */
+    fun isLoud(ctx: Context) = prefs(ctx).getBoolean("loud", false)
+    fun setLoud(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("loud", on).apply()
+
     /** Minutes before the moment at which this type rings: 0 is on time. Empty when the type is off. */
     fun offsets(ctx: Context, type: String): List<Int> =
         if (!isOn(ctx, type)) emptyList() else listOf(0) + WARNINGS.filter { hasWarning(ctx, type, it) }

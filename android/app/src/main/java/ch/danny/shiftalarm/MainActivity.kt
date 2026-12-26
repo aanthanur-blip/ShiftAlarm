@@ -49,6 +49,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Alarms.stopBlinking(this) // tapping the blinking widget opens the app and stops the blink
         Alarms.scheduleNext(this)
         ShiftWidget.updateAll(this)
         render()
@@ -151,9 +152,18 @@ class MainActivity : Activity() {
             warnings.forEach { row.addView(it) }
             content.addView(row)
         }
-        content.addView(button("Alarm testen") {
+        content.addView(CheckBox(this).apply {
+            text = "Laut: mit Ton und Vollbild-Alarm"
+            isChecked = AlarmSettings.isLoud(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> AlarmSettings.setLoud(this@MainActivity, on) }
+        })
+        content.addView(line("Aus (Standard): Bildschirm geht an, das Widget blinkt eine Minute, kurzes Vibrieren. Kein Ton.", 14f))
+        content.addView(button("Alarm testen (in 5 Sek., zum Startbildschirm wechseln)") {
             val t = System.currentTimeMillis() + 5 * 60_000L
-            Alarms.notify(this, Plan.BREAK, "Pause", t, t + 15 * 60_000L, 5)
+            android.os.Handler(mainLooper).postDelayed({
+                Alarms.alert(this, Plan.BREAK, "Pause", t, t + 15 * 60_000L, 5)
+                ShiftWidget.updateAll(this)
+            }, 5_000L)
         })
 
         // What the alarms need on this phone.

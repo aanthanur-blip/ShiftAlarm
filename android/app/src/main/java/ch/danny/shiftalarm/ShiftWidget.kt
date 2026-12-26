@@ -72,6 +72,15 @@ class ShiftWidget : AppWidgetProvider() {
             views.setTextViewTextSize(R.id.time, TypedValue.COMPLEX_UNIT_DIP, timeSize)
             views.setTextViewTextSize(R.id.date, TypedValue.COMPLEX_UNIT_DIP, dateSize)
 
+            // During a quiet alarm the glow behind the watch blinks in the colour of the moment.
+            val blink = Alarms.blinking(ctx)
+            if (blink == null) {
+                views.setViewVisibility(R.id.blink, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.blink, View.VISIBLE)
+                views.setInt(R.id.glow, "setColorFilter", Alarms.colorOf(blink))
+            }
+
             val now = System.currentTimeMillis()
             val next = Plan.events(ctx, 40).firstOrNull { it.at > now }
             if (next == null) {
@@ -156,7 +165,7 @@ class ShiftWidget : AppWidgetProvider() {
         /** The next moment the picture changes: a change of the shift, 12 hours before one (the countdown starts), or midnight. */
         private fun scheduleRefresh(ctx: Context) {
             val now = System.currentTimeMillis()
-            val times = mutableListOf(now + 6 * HOUR)
+            val times = mutableListOf(now + 6 * HOUR, Alarms.blinkUntil(ctx) + 500)
             Calendar.getInstance().apply {
                 add(Calendar.DAY_OF_YEAR, 1)
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 5); set(Calendar.MILLISECOND, 0)

@@ -11,6 +11,10 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.PowerManager
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -89,6 +93,78 @@ object Alarms {
         nm.createNotificationChannel(channel)
     }
 
+    const val QUIET_CHANNEL = "shift_quiet_v1"
+    const val BLINK_MS = 60_000L
+
+    /** One alarm: quiet or loud, as set in the app. */
+    fun alert(ctx: Context, type: String, label: String, at: Long, until: Long, offset: Int) {
+        if (AlarmSettings.isLoud(ctx)) notify(ctx, type, label, at, until, offset) else quiet(ctx, type, label, at, until, offset)
+    }
+
+    /** Quiet: a silent note on the lock screen, the screen on for a few seconds, a short rumble, and the widget blinks for a minute. */
+    fun quiet(ctx: Context, type: String, label: String, at: Long, until: Long, offset: Int) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(QUIET_CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(QUIET_CHANNEL, "Schicht-Hinweise (leise)", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Ohne Ton und ohne Vibration"
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            })
+        }
+        val open = PendingIntent.getActivity(
+            ctx, 4, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        nm.notify(42, Notification.Builder(ctx, QUIET_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(headline(label, offset))
+            .setContentText(time(at) + if (until > 0) " – " + time(until) else "")
+            .setColor(colorOf(type))
+            .setTimeoutAfter(BLINK_MS * 5)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build())
+
+        // The screen comes on for 8 seconds.
+        try {
+            @Suppress("DEPRECATION")
+            val wake = ctx.getSystemService(PowerManager::class.java).newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "shiftalarm:wake"
+            )
+            wake.acquire(8_000L)
+        } catch (e: Exception) {
+        }
+
+        // Two short pulses.
+        try {
+            val vib = ctx.getSystemService(Vibrator::class.java)
+            val effect = VibrationEffect.createWaveform(longArrayOf(0, 120, 120, 120), -1)
+            if (Build.VERSION.SDK_INT >= 33) {
+                vib.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+            }
+        } catch (e: Exception) {
+        }
+
+        // The widget blinks in the colour of the moment for a minute.
+        ctx.getSharedPreferences("blink", Context.MODE_PRIVATE).edit()
+            .putString("type", type).putLong("until", System.currentTimeMillis() + BLINK_MS).apply()
+    }
+
+    /** The type whose colour the widget blinks in now, or null. */
+    fun blinking(ctx: Context): String? {
+        val p = ctx.getSharedPreferences("blink", Context.MODE_PRIVATE)
+        return if (System.currentTimeMillis() < p.getLong("until", 0L)) p.getString("type", null) else null
+    }
+
+    fun blinkUntil(ctx: Context): Long = ctx.getSharedPreferences("blink", Context.MODE_PRIVATE).getLong("until", 0L)
+
+    fun stopBlinking(ctx: Context) {
+        ctx.getSharedPreferences("blink", Context.MODE_PRIVATE).edit().putLong("until", 0L).apply()
+    }
+
     /** "Pause in 5 Min." or "THD jetzt". */
     fun headline(label: String, offset: Int) = if (offset > 0) "$label in $offset Min." else "$label jetzt"
 
@@ -132,7 +208,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val type = intent.getStringExtra("type")
         if (type != null) {
-            Alarms.notify(
+            Alarms.alert(
                 ctx, type, intent.getStringExtra("label") ?: Plan.typeName(type),
                 intent.getLongExtra("at", 0L), intent.getLongExtra("until", 0L), intent.getIntExtra("offset", 0)
             )

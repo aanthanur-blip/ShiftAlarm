@@ -3,8 +3,9 @@
 A small app for the Redmi with:
 - a **transparent home screen widget**: the time large, weekday and date, and at the bottom a thin line
   with the next change (THD, Pause, Meeting, THD Ende) and the shift's blocks;
-- **real alarms** that ring and vibrate also with the screen off or locked (on time, plus optional
-  warnings 15, 10 or 5 minutes before, per type);
+- **quiet alarms** (default): the screen turns on, the widget blinks in the colour of the moment for a
+  minute, a short rumble, a silent note on the lock screen; on time plus optional warnings 15, 10 or 5
+  minutes before, per type. "Laut" in the app adds sound and a full-screen alarm;
 - the plan from `plan.json` in this repository, loaded every 6 hours and kept on the phone.
 
 No libraries: only what Android itself provides. minSdk 26, targetSdk 34.
