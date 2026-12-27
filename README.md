@@ -6,8 +6,8 @@ Shows the clock, the next event with a countdown, today's shift and a weekly ros
 Meeting and THD end. German (default), English, Italian, French. Light/dark mode.
 
 ## Files in this folder
-- `index.html` – the complete tool, one file. Current version: v16.
-  Built-in plan: 1 Nov – 31 Dec 2026.
+- `index.html` – the complete tool, one file. Current version: v17.
+  Built-in plan: 1 Nov 2026 – 31 Jan 2027. On GitHub Pages the page also loads plan.json.
 - `plan.json` – the same plan as data, read by the phone widget
   (https://raw.githubusercontent.com/aanthanur-blip/ShiftAlarm/main/plan.json).
 - `README.md` – this file.
