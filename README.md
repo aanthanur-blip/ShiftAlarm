@@ -19,6 +19,11 @@ Meeting and THD end. German (default), English, Italian, French. Light/dark mode
 - Opening the file in the Google Drive preview does NOT work (no scripts there).
   Open it in Chrome, or use one of the links above.
 
+## For colleagues: team/
+`team/index.html` is the same tool with no built-in plan and no GitHub saving. Each person drops
+their own ATOSS PDF into it; the plan stays only in their browser. Link with Pages switched on:
+https://aanthanur-blip.github.io/ShiftAlarm/team/
+
 ## Save to GitHub from the browser (no Claude needed)
 On the GitHub page (https://aanthanur-blip.github.io/ShiftAlarm/), the card "Auf GitHub speichern"
 writes the plan of that browser to `plan.json` (it reads the file on GitHub first and adds the
